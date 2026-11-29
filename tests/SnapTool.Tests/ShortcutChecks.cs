@@ -52,6 +52,19 @@ internal static class ShortcutChecks
     }
     internal static void Run(Action<string, Action> test)
     {
+        test("tray capture label follows conflict and successful re-registration", () =>
+        {
+            bool available = false;
+            using var keys = new GlobalHotkeys((_, _) => available, _ => { });
+            var action = ShortcutAction.Capture;
+            var gesture = ShortcutProfile.Default[action];
+            try { keys.Apply(action, gesture, () => { }); }
+            catch (InvalidOperationException) { }
+            Assert(keys.TrayLabel(action) == "快捷键未启用");
+            available = true;
+            keys.Apply(action, gesture, () => { });
+            Assert(keys.TrayLabel(action) == gesture.ToString());
+        });
         test("closing capture cancels clipboard retry and permits a new capture", () => OcrChecks.Pump(async () =>
         {
             int attempts = 0, writes = 0, closed = 0;

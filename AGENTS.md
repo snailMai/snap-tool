@@ -50,6 +50,9 @@ Windows 桌面区域截图工具，C#、WPF、Windows 原生 API。提供 Ctrl+F
 
 ## 验证入口
 
+- 长截图首帧以冻结桌面时取得的窗口顺序判定，最前方与选区相交的窗口必须覆盖整个选区；边缘相邻不算遮挡。后续采样仍使用实时遮挡检查。
+- 从 1.5.7 起，打包入口须同时交付 ZIP 与同名 `.sha256`，任一目标已存在时停止；候选包 OCR 未通过时不得交付两者。
+
 - 从 1.5.6 起，便携 ZIP 使用 `scripts/new-release-archive.ps1 -PublishDirectory <本次独立发布目录> -Archive <新 ZIP 路径>` 生成。脚本解压候选 ZIP，运行包内程序识别固定中英文样本，通过后才输出目标文件。独立复验使用 `scripts/test-release-ocr.ps1 -Archive <ZIP 路径>`。发布环境须覆盖已安装及缺少 x64 VC++ 运行库的 Windows，记录实际验证范围。
 
 - `powershell -ExecutionPolicy Bypass -File scripts/build.ps1`：构建及自动回归。

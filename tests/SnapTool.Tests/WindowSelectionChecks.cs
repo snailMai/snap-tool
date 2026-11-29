@@ -26,6 +26,21 @@ internal static class WindowSelectionChecks
 
     internal static void Run(Action<string, Action> test)
     {
+        test("scroll first frame requires one unobstructed frozen window", () =>
+        {
+            var region = new PixelRect(0, 0, 160, 100);
+            var target = new WindowTarget(new IntPtr(1), Back);
+            foreach (var cover in new[] { new PixelRect(-10, -10, 1, 1), new PixelRect(60, 40, 90, 70) })
+            {
+                try { WindowTargets.ScrollTarget([new(new IntPtr(2), cover), target], region); }
+                catch (InvalidOperationException ex) when (ex.Message.Contains("遮挡")) { continue; }
+                throw new Exception("Obstructed first frame was accepted");
+            }
+            Assert(WindowTargets.ScrollTarget([target], region) == target);
+            var adjacent = new WindowTarget(new IntPtr(2), new(160, 0, 200, 50));
+            Assert(WindowTargets.ScrollTarget([adjacent, target], region) == target);
+            Assert(WindowTargets.ScrollTarget([target, new(new IntPtr(2), Front)], region) == target);
+        });
         test("window hover uses frozen frontmost bounds without committing selection", () =>
         {
             var targets = new[] { Front, Back }; var s = Session(targets); targets[0] = default;

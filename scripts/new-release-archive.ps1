@@ -2,7 +2,10 @@ param([Parameter(Mandatory)][string]$PublishDirectory, [Parameter(Mandatory)][st
 $ErrorActionPreference = 'Stop'
 $source = (Resolve-Path -LiteralPath $PublishDirectory).Path.TrimEnd('\')
 $destination = [IO.Path]::GetFullPath($Archive)
-if (Test-Path -LiteralPath $destination) { throw "Archive already exists: $destination" }
+$checksum = $destination + '.sha256'
+foreach ($outputPath in @($destination, $checksum)) {
+    if (Test-Path -LiteralPath $outputPath) { throw "Output already exists: $outputPath" }
+}
 $root = Split-Path -Parent $PSScriptRoot
 $scratch = Join-Path $root '.tmp/release-ocr'
 New-Item -ItemType Directory -Force -Path $scratch | Out-Null
@@ -24,6 +27,15 @@ try {
     }
     finally { $zip.Dispose() }
     & (Join-Path $PSScriptRoot 'test-release-ocr.ps1') -Archive $candidate
-    [IO.File]::Move($candidate, $destination)
+    $hash = (Get-FileHash -LiteralPath $candidate -Algorithm SHA256).Hash.ToLowerInvariant()
+    $line = $hash + '  ' + [IO.Path]::GetFileName($destination) + [Environment]::NewLine
+    [IO.File]::WriteAllText($candidate + '.sha256', $line, [Text.UTF8Encoding]::new($false))
+    # Publish the ZIP last so a visible ZIP has its checksum already in place.
+    [IO.File]::Move($candidate + '.sha256', $checksum)
+    try { [IO.File]::Move($candidate, $destination) }
+    catch { [IO.File]::Delete($checksum); throw }
 }
-finally { if (Test-Path -LiteralPath $candidate) { Remove-Item -LiteralPath $candidate } }
+finally {
+    [IO.File]::Delete($candidate)
+    [IO.File]::Delete($candidate + '.sha256')
+}

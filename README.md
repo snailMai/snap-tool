@@ -16,7 +16,7 @@ OCR 需要 Windows x64 的 Visual C++ 运行库。若提示 OCR 引擎依赖加�
 
 后续版本更新继续使用固定的 `dist/SnapTool/` 目录，退出程序后再更新其中的运行文件。应用身份固定为 `SnailMai.SnapTool`，不随版本号改变。启动和截图／OCR／长截图／录屏等操作完成不发送系统通知或播放通知声音；需要时悬停托盘图标查看最近状态，操作失败仍保留应用内提示。
 
-本文描述当前源码的功能。公开下载包为 1.5.5，标注为 1.5.6 的行为适用于本地新版。
+本文描述当前源码的功能。公开下载包为 1.5.5，标注为 1.5.6、1.5.7 的行为适用于相应版本及以上。
 
 以下操作按默认快捷键说明。可从 **系统托盘 Snap Tool 图标右键 → 配置…** 修改快捷键；修改后以托盘菜单、功能提示及当前配置为准。
 
@@ -92,6 +92,8 @@ OCR 关闭 CPU 内存池以减少识别后保留的推理缓冲，保留内存�
 **OCR／翻译仍读取原图，马赛克不会对识别出的文字脱敏。** 取消截图放弃本次马赛克，不修改原图、不保存编辑历史。
 
 ## 滚动长截图
+
+从 1.5.7 起，按下截图热键时，如果浮窗遮住选区的一角，长截图会保留选区并提示重新框选。可缩小选区避开浮窗，或移开浮窗后重新截图，再开始滚动。
 
 1. 按 **Ctrl+F2**，框选同一个窗口、同一显示器内的滚动内容区，避开固定导航栏、工具栏、页脚和滚动条；宽度至少 32 px，高度至少 64 px。已有标注时先撤销标注。
 2. 点击 **长截图**。蓝色边框显示采集范围，范围外变暗；在框内原页面手动缓慢向下滚动，每次保留至少四分之一的重叠内容，停顿片刻等待拼接。遮罩允许鼠标穿透，工具不自动滚动页面。
@@ -206,6 +208,8 @@ OCR 关闭 CPU 内存池以减少识别后保留的推理缓冲，保留内存�
 
 右键托盘图标可以截图、翻译剪贴板、打开配置、重新注册当前截图快捷键、关闭全部贴图或退出；快捷键和翻译设置统一从“配置…”进入，双击托盘图标也可截图。快捷键冲突时会提示，可在配置中改键；截图键也可释放占用后通过托盘重新注册。程序仅允许单实例。
 
+从 1.5.7 起，截图键注册失败时，托盘菜单显示“截图　快捷键未启用”，仍可点击截图。重新注册成功后，菜单恢复显示实际组合键。
+
 截图期间保留一个任务栏入口，可以使用 Alt+Tab 切回截图；结束后入口关闭，程序回到托盘。
 
 可以传入 `--capture` 在启动时直接进入截图。已经运行时，再次启动只提示使用现有实例。
@@ -232,11 +236,11 @@ powershell -ExecutionPolicy Bypass -File scripts/build.ps1
 powershell -ExecutionPolicy Bypass -File scripts/build.ps1 -Publish
 ```
 
-准备便携 ZIP 时，将本次构建输出到独立目录，再执行以下命令。打包脚本会解压候选 ZIP，启动其中的程序识别固定中英文样本，通过后才生成目标文件。
+准备便携 ZIP 时，将本次构建输出到独立目录，再执行以下命令。脚本解压候选包并运行中英文 OCR，通过后输出 ZIP 和包含文件名的同名 `.sha256` 校验文件。任一目标已存在时会停止。
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts/build.ps1 -Publish -PublishDirectory dist/SnapTool-1.5.6
-powershell -ExecutionPolicy Bypass -File scripts/new-release-archive.ps1 -PublishDirectory dist/SnapTool-1.5.6 -Archive dist/SnapTool-v1.5.6-win-x64.zip
+powershell -ExecutionPolicy Bypass -File scripts/build.ps1 -Publish -PublishDirectory dist/SnapTool-1.5.7
+powershell -ExecutionPolicy Bypass -File scripts/new-release-archive.ps1 -PublishDirectory dist/SnapTool-1.5.7 -Archive dist/SnapTool-v1.5.7-win-x64.zip
 ```
 
 在可交互的 Windows 桌面上，可追加 `-DesktopChecks` 执行原生贴图、自动选窗、长截图、录屏、翻译、文字编辑和快捷键配置检查，也可与 `-Publish` 一起使用。检查会短暂显示并关闭合成测试窗口；长截图与录屏只采集本项目窗口，文字使用合成内容。快捷键检查临时注册未占用的测试键并释放，验证冲突保留旧键、切换释放旧键及录屏自定义取消，不改写真实配置、不注入键盘输入。不读取真实凭据、不调用真实接口或操作真实剪贴板。普通回归和桌面检查分别报告结果，任一失败都会停止后续打包并返回非零退出码。默认构建跳过桌面检查，适用于无人值守环境。

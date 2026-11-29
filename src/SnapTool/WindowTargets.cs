@@ -10,6 +10,19 @@ internal readonly record struct WindowTarget(IntPtr Handle, PixelRect Bounds);
 
 internal static class WindowTargets
 {
+    internal static WindowTarget ScrollTarget(IReadOnlyList<WindowTarget> frozenWindows, PixelRect region)
+    {
+        // Front to back: the first intersecting window must own every pixel of the region.
+        foreach (var window in frozenWindows)
+        {
+            var intersection = window.Bounds.Intersect(region);
+            if (intersection.IsEmpty) continue;
+            if (intersection == region) return window;
+            throw new InvalidOperationException("截图时选区包含多个窗口或被浮窗遮挡。请缩小选区，或移开浮窗后重新截图。");
+        }
+        throw new InvalidOperationException("请将选区完整放在同一个窗口的滚动内容区内。");
+    }
+
     internal static bool CanCaptureRegion(WindowTarget target, PixelRect region, params IntPtr[] ignoredWindows)
     {
         foreach (var window in Capture())

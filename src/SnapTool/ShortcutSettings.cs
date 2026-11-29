@@ -110,6 +110,7 @@ internal sealed class GlobalHotkeys(Func<int, ShortcutGesture, bool> register, A
     internal bool Matches(ShortcutAction action, int id) => active.TryGetValue(action, out var value) && value.Id == id;
     internal bool Registered(ShortcutAction action) => active.ContainsKey(action);
     internal ShortcutGesture? Current(ShortcutAction action) => active.TryGetValue(action, out var value) ? value.Gesture : null;
+    internal string TrayLabel(ShortcutAction action) => Current(action)?.ToString() ?? "快捷键未启用";
 
     internal void Apply(ShortcutProfile next, Action persist) => Apply(new Dictionary<ShortcutAction, ShortcutGesture>
     {

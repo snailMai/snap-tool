@@ -140,10 +140,11 @@ internal sealed class App : Application
         try
         {
             hotkeys!.Apply(ShortcutAction.Capture, shortcuts[ShortcutAction.Capture], () => { });
+            RefreshShortcuts();
             if (notifySuccess) UpdateStatus("快捷键可用", $"{shortcuts[ShortcutAction.Capture]} 已注册。");
         }
         catch (InvalidOperationException ex)
-        { MessageBox.Show(ex.Message + "\n可通过托盘右键“配置”修改，或释放占用后重新注册。也可从托盘菜单截图。", "Snap Tool · 快捷键不可用", MessageBoxButton.OK, MessageBoxImage.Warning); }
+        { RefreshShortcuts(); MessageBox.Show(ex.Message + "\n可通过托盘右键“配置”修改，或释放占用后重新注册。也可从托盘菜单截图。", "Snap Tool · 快捷键不可用", MessageBoxButton.OK, MessageBoxImage.Warning); }
     }
 
     private void ShowConfiguration()
@@ -160,10 +161,10 @@ internal sealed class App : Application
 
     private void RefreshShortcuts()
     {
-        if (captureMenu != null) captureMenu.Text = $"截图    {shortcuts[ShortcutAction.Capture]}";
-        if (clipboardMenu != null) clipboardMenu.Text = "翻译剪贴板    " +
-            (hotkeys?.Registered(ShortcutAction.ClipboardTranslate) == true ? shortcuts[ShortcutAction.ClipboardTranslate].ToString() : "快捷键未启用");
-        if (tray != null) tray.Text = $"Snap Tool · {shortcuts[ShortcutAction.Capture]} 截图";
+        var captureLabel = hotkeys!.TrayLabel(ShortcutAction.Capture);
+        if (captureMenu != null) captureMenu.Text = $"截图    {captureLabel}";
+        if (clipboardMenu != null) clipboardMenu.Text = $"翻译剪贴板    {hotkeys.TrayLabel(ShortcutAction.ClipboardTranslate)}";
+        if (tray != null) tray.Text = $"Snap Tool · 截图 · {captureLabel}";
         foreach (Window window in Windows)
             switch (window)
             {
@@ -213,7 +214,7 @@ internal sealed class App : Application
                     showPin: (image, rectangle) => pins.Add(image, rectangle),
                     windowTargets: windowTargets.Select(target => target.Bounds).ToArray(),
                     showScroll: (region, image) => ShowScrollCapture(region, image,
-                        windowTargets.FirstOrDefault(w => w.Bounds.Contains(new(region.Left + region.Width / 2, region.Top + region.Height / 2)))),
+                        WindowTargets.ScrollTarget(windowTargets, region)),
                     showRecording: ShowRecording, getShortcuts: () => shortcuts, initialStyle: annotationStyle,
                     rememberStyle: next => { annotationStyle = next; annotationStyleSettings.Save(next); });
                 session.Show();
@@ -256,8 +257,6 @@ internal sealed class App : Application
 
     private void ShowScrollCapture(PixelRect region, BitmapSource first, WindowTarget target)
     {
-        if (target.Handle == IntPtr.Zero || target.Bounds.Intersect(region) != region)
-            throw new InvalidOperationException("请将选区完整放在同一个窗口的滚动内容区内。");
         var window = new ScrollCaptureWindow(region, first,
             async (image, warning, token) =>
             {

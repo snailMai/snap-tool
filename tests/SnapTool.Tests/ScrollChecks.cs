@@ -301,6 +301,15 @@ internal static class ScrollChecks
                 var target = WindowTargets.Capture().Single(t => t.Handle == handle);
                 var region = new PixelRect(x + 30, y + 30, x + 350, y + 270);
                 Assert(WindowTargets.CanCaptureRegion(target, region, IntPtr.Zero));
+                blocker.Show();
+                Assert(Native.SetWindowPos(new WindowInteropHelper(blocker).Handle, new IntPtr(-1),
+                    region.Left, region.Top, 100, 100, 0x0010));
+                var frozenWindows = WindowTargets.Capture();
+                blocker.Hide();
+                bool rejected = false;
+                try { WindowTargets.ScrollTarget(frozenWindows, region); }
+                catch (InvalidOperationException ex) when (ex.Message.Contains("遮挡")) { rejected = true; }
+                Assert(rejected && WindowTargets.ScrollTarget(WindowTargets.Capture(), region) == target);
                 var first = DesktopSnapshot.CaptureRegion(region); BitmapSource? output = null; string? warning = null;
                 panel = new ScrollCaptureWindow(region, first, (image, text, _) => { output = image; warning = text; return Task.CompletedTask; },
                     canCapture: () => panel != null && WindowTargets.CanCaptureRegion(target, region, panel.CaptureWindows));
