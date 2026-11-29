@@ -87,9 +87,25 @@ internal static class SelectionCopyChecks
             uint sequence = 7; int keyChecks = 0, sends = 0, reads = 0; string? shown = null;
             var copy = new SelectionCopy(() => Target, () => ++keyChecks < 3, () => sequence,
                 () => { Assert(keyChecks >= 3); sends++; sequence++; return true; }, target => target == Target);
-            var flow = new ClipboardTranslation(() => { reads++; return "same English text"; }, text => shown = text, _ => throw new Exception("Unexpected failure"));
+            var flow = new ClipboardTranslation(() => { reads++; return "same English text"; }, text => shown = text, _ => throw new Exception("Unexpected failure"), () => sequence);
             await flow.Run(default, token => copy.Run(Target, token));
             Assert(sends == 1 && reads == 1 && shown == "same English text");
+        }));
+        test("selected translation rejects replacement before read, during read and during retry", () => OcrChecks.Pump(async () =>
+        {
+            foreach (var phase in new[] { "before", "during", "retry" })
+            {
+                uint serial = phase == "before" ? 9u : 8u;
+                int reads = 0, reports = 0, shown = 0;
+                var flow = new ClipboardTranslation(() =>
+                {
+                    reads++; serial++;
+                    if (phase == "retry") throw new ExternalException("busy");
+                    return "replacement";
+                }, _ => shown++, _ => reports++, () => serial);
+                await flow.Run(default, _ => Task.FromResult<uint?>(8));
+                Assert(shown == 0 && reports == 1 && reads == (phase == "before" ? 0 : 1));
+            }
         }));
         test("failed selected copy never reads or translates stale clipboard text", () => OcrChecks.Pump(async () =>
         {

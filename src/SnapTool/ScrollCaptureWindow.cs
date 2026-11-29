@@ -27,13 +27,14 @@ internal sealed class ScrollCaptureWindow : Window
     private ScrollRegionWindow? regionWindow;
     private readonly Button finish;
     private ScrollStitcher? stitcher;
+    private BitmapSource? pendingImage;
     private ScrollFrame? candidate;
     private byte[]? sparePixels;
     private Task sampling = Task.CompletedTask;
     private bool processing, finishing, closed, limitReached;
     private string problem = "";
     internal string Status => status.Text;
-    internal int ImageHeight => stitcher?.Height ?? 0;
+    internal int ImageHeight => pendingImage?.PixelHeight ?? stitcher?.Height ?? 0;
     internal BitmapSource? LivePreview => preview.Surface.Image;
     internal bool PreviewMatched => preview.Surface.Matched;
     internal IntPtr[] CaptureWindows => [new WindowInteropHelper(this).Handle,
@@ -65,7 +66,7 @@ internal sealed class ScrollCaptureWindow : Window
         preview.PreviewKeyDown += OnKey;
         preview.Closed += (_, _) => { if (!closed) Close(); };
         Closed += (_, _) => { closed = true; timer.Stop(); lifetime.Cancel(); lifetime.Dispose(); stitcher = null; candidate = null; sparePixels = null;
-            regionWindow?.Close(); preview.Close(); };
+            pendingImage = null; regionWindow?.Close(); preview.Close(); };
     }
 
     private async void OnKey(object sender, KeyEventArgs e) => await HandleKey(e, Keyboard.Modifiers);
@@ -156,14 +157,19 @@ internal sealed class ScrollCaptureWindow : Window
             await sampling;
             if (closed) return;
             var token = lifetime.Token;
-            // A final stable pair includes the last wheel movement before the user clicked Finish.
-            await SampleOnce(); await Task.Delay(350, token); await SampleOnce();
-            if (closed || stitcher == null) return;
-            var current = stitcher;
-            var image = await Task.Run(() => ScrollImages.Compose(current, token), token);
-            token.ThrowIfCancellationRequested();
+            if (pendingImage == null)
+            {
+                // A final stable pair includes the last wheel movement before the first click.
+                await SampleOnce(); await Task.Delay(350, token); await SampleOnce();
+                if (closed || stitcher == null) return;
+                var current = stitcher;
+                var image = await Task.Run(() => ScrollImages.Compose(current, token), token);
+                token.ThrowIfCancellationRequested();
+                pendingImage = image;
+                stitcher = null; candidate = null; sparePixels = null;
+            }
             status.Text = "正在复制长截图…";
-            await completed(image, problem, token);
+            await completed(pendingImage, problem, token);
             token.ThrowIfCancellationRequested();
             Close();
         }

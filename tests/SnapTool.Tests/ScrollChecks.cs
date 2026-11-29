@@ -261,16 +261,20 @@ internal static class ScrollChecks
         }));
         test("long finish failed copy preserves pixels and allows successful retry", () => OcrChecks.Pump(async () =>
         {
-            var image = Bitmap(Frame(Document(Width, 200), 0)); int attempts = 0;
+            var doc = Document(Width, 200);
+            var image = Bitmap(Frame(doc, 0)); int attempts = 0, captures = 0;
+            var page = image;
             var window = new ScrollCaptureWindow(Region, image, (source, _, _) =>
             {
                 Assert(ScrollImages.Frame(source).Pixels.Span.SequenceEqual(ScrollImages.Frame(image).Pixels.Span));
                 return ++attempts == 1 ? Task.FromException(new InvalidOperationException()) : Task.CompletedTask;
-            }, () => image);
+            }, () => { captures++; return page; });
             try
             {
                 await ShortcutChecks.Press(window, Key.C, ModifierKeys.Control); Assert(window.ImageHeight == ViewHeight && window.LivePreview != null && window.Status.Contains("复制失败"));
+                page = Bitmap(Frame(doc, 20)); int beforeRetry = captures;
                 await ShortcutChecks.Press(window, Key.C, ModifierKeys.Control); Assert(attempts == 2 && window.LivePreview == null && window.ImageHeight == 0);
+                Assert(captures == beforeRetry);
             }
             finally { window.Close(); }
         }));

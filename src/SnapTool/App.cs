@@ -51,6 +51,11 @@ internal sealed class App : Application
     [STAThread]
     public static void Main(string[] args)
     {
+        if (args is ["--check-release-ocr"])
+        {
+            Environment.ExitCode = OcrPackageCheck.Run();
+            return;
+        }
         System.Runtime.InteropServices.Marshal.ThrowExceptionForHR(Native.SetCurrentProcessExplicitAppUserModelID(Native.ApplicationId));
         var app = new App { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         app.Startup += (_, _) => app.Start(args.Contains("--capture"));

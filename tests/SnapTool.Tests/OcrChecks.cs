@@ -142,6 +142,12 @@ internal static class OcrChecks
             using var missing = new OcrService(Path.Combine(AppContext.BaseDirectory, "missing-models"));
             await Throws<FileNotFoundException>(() => missing.Recognize(image, default));
         });
+        test("missing native OCR dependency points to x64 runtime recovery", () =>
+        {
+            try { OcrService.LoadNativeEngine(AppContext.BaseDirectory, _ => throw new DllNotFoundException()); }
+            catch (OcrDependencyException ex) when (ex.InnerException is DllNotFoundException && ex.Message.Contains("Visual C++ x64")) { return; }
+            throw new Exception("Expected actionable OCR dependency error.");
+        });
         using var ocr = new OcrService();
         Check("OCR cancelled before loading", async () =>
         {

@@ -193,6 +193,7 @@ internal sealed class PinWindow : Window
             SetStatus(layout.Glyphs.Count == 0 ? "未识别到可选文字，仍可移动或复制图片。" : "");
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch (OcrDependencyException ex) { if (!closed) SetStatus(ex.Message); }
         catch { if (!closed) SetStatus("文字识别失败，图片已保留，可右键重新识别。"); }
         finally { Recognizing = false; if (!closed) RefreshShortcuts(); }
     }

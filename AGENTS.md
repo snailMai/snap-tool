@@ -50,6 +50,8 @@ Windows 桌面区域截图工具，C#、WPF、Windows 原生 API。提供 Ctrl+F
 
 ## 验证入口
 
+- 从 1.5.6 起，便携 ZIP 使用 `scripts/new-release-archive.ps1 -PublishDirectory <本次独立发布目录> -Archive <新 ZIP 路径>` 生成。脚本解压候选 ZIP，运行包内程序识别固定中英文样本，通过后才输出目标文件。独立复验使用 `scripts/test-release-ocr.ps1 -Archive <ZIP 路径>`。发布环境须覆盖已安装及缺少 x64 VC++ 运行库的 Windows，记录实际验证范围。
+
 - `powershell -ExecutionPolicy Bypass -File scripts/build.ps1`：构建及自动回归。
 - `powershell -ExecutionPolicy Bypass -File scripts/build.ps1 -Publish`：回归通过后生成 Windows x64 自包含目录。
 - 在交互桌面追加 `-DesktopChecks`，执行合成原生贴图、自动选窗、长截图、录屏、翻译、文字编辑与快捷键配置检查；配置检查仅临时注册未占用的测试组合键并确保释放，不改写真实配置或注入键盘输入。文字检查只使用合成文字及模拟写入器，翻译检查仅切换自有窗口，不调用真实接口或操作剪贴板。长截图只采集本项目测试窗口内部，验证面板排除、滚动拼接及遮挡暂停。失败须停止打包并返回非零退出码，默认不在无人值守构建中弹出测试窗口。

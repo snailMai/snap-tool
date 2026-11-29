@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -13,6 +14,8 @@ using SkiaSharp;
 using SnapTool.Core;
 
 namespace SnapTool;
+
+internal sealed class OcrDependencyException(string message, Exception? inner = null) : Exception(message, inner);
 
 // One CPU engine per application. Serialize runs, including runs from cancelled sessions.
 internal sealed class OcrService : IDisposable
@@ -127,6 +130,34 @@ internal sealed class OcrService : IDisposable
         }
         string det = Model("ch_PP-OCRv5_det_mobile.onnx"), cls = Model("ch_PP-LCNet_x0_25_textline_ori_cls_mobile.onnx"),
             rec = Model("ch_PP-OCRv5_rec_mobile.onnx"), dict = Model("ppocrv5_dict.txt");
+        // Load the application's own native DLL before managed ONNX initialization can fall back to a system copy.
+        var native = LoadNativeEngine(AppContext.BaseDirectory);
+        try { InitEngine(det, cls, rec, dict); }
+        finally { NativeLibrary.Free(native); }
+    }
+
+    internal static IntPtr LoadNativeEngine(string root, Func<string, IntPtr>? load = null)
+    {
+        var path = Path.Combine(root, "onnxruntime.dll");
+        if (!File.Exists(path)) path = Path.Combine(root, "runtimes", "win-x64", "native", "onnxruntime.dll");
+        if (!File.Exists(path)) throw new OcrDependencyException("缺少 OCR 引擎文件，请重新完整解压 Snap Tool。");
+        try
+        {
+            return load != null ? load(path) : NativeLibrary.Load(path, typeof(OcrService).Assembly,
+                DllImportSearchPath.UseDllDirectoryForDependencies | DllImportSearchPath.System32);
+        }
+        catch (DllNotFoundException ex)
+        {
+            throw new OcrDependencyException("OCR 引擎依赖加载失败，请安装或修复微软 Visual C++ x64 运行库，重启 Snap Tool 后再试。", ex);
+        }
+        catch (BadImageFormatException ex)
+        {
+            throw new OcrDependencyException("OCR 引擎文件损坏或架构不匹配，请重新解压 Windows x64 便携包。", ex);
+        }
+    }
+
+    private void InitEngine(string det, string cls, string rec, string dict)
+    {
         var candidate = new RapidOcr();
         try
         {
