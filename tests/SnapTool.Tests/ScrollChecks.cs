@@ -159,6 +159,36 @@ internal static class ScrollChecks
             }
             finally { window.Close(); }
         }));
+        test("scroll finish at the height cap skips waiting and copies only accepted rows", () => OcrChecks.Pump(async () =>
+        {
+            const int width = 32, height = ScrollStitcher.MaxHeight - 10, shift = 30;
+            var data = Document(width, height + shift);
+            var first = Bitmap(Frame(data, 0, width, height));
+            var scrolled = Bitmap(Frame(data, shift, width, height));
+            foreach (bool reachLimitBeforeFinish in new[] { true, false })
+            {
+                int captures = 0, waits = 0;
+                BitmapSource? output = null;
+                var window = new ScrollCaptureWindow(new(0, 0, width, height), first,
+                    (image, warning, _) =>
+                    {
+                        output = image;
+                        Assert(warning.Contains("尺寸上限"));
+                        return Task.CompletedTask;
+                    },
+                    () => { captures++; return scrolled; },
+                    waitForStableFrame: (_, _) => { waits++; return Task.CompletedTask; });
+                try
+                {
+                    await window.SampleOnce();
+                    if (reachLimitBeforeFinish) await window.SampleOnce();
+                    await window.Finish();
+                    Assert(captures == 2 && waits == 0 && output?.PixelHeight == height);
+                    Assert(ScrollImages.Frame(output!).Pixels.Span.SequenceEqual(data.AsSpan(0, width * height * 4)));
+                }
+                finally { window.Close(); }
+            }
+        }));
         test("scroll cancel ignores pending frame and never produces an output", () => OcrChecks.Pump(async () =>
         {
             var data = Document(Width, 300); int outputs = 0;

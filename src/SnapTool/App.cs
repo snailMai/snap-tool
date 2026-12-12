@@ -275,7 +275,8 @@ internal sealed class App : Application
     {
         var window = new TranslationWindow(text,
             (original, target, token) => translator.Translate(original, target, translationSettings.Load(), token), getShortcuts: () => shortcuts);
-        window.Show(); window.Activate();
+        try { window.Show(); window.Activate(); }
+        catch { if (window.IsVisible) window.Close(); throw; }
     }
 
     private void QueueClipboardTranslation(bool copySelection = false)

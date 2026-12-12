@@ -130,11 +130,20 @@ internal static class TranslationChecks
         Check("capture translation opens original without writing clipboard", async () =>
         {
             var image = OcrChecks.Sample(); var snapshot = new DesktopSnapshot(new(0, 0, 900, 220), [new(0, 0, 900, 220)], image);
-            int copied = 0, closed = 0; string result = "";
+            int copied = 0, closed = 0, opens = 0; string result = "";
             var session = new CaptureSession(snapshot, () => closed++, (_, _) => { }, (_, _) => Task.FromResult("Hello"),
-                (_, _) => { copied++; return Task.CompletedTask; }, text => result = text);
-            session.Selection.Begin(new(0, 0), 0); session.Selection.End(new(200, 100)); await session.RecognizeText(true);
-            Assert(result == "Hello" && closed == 1 && copied == 0);
+                (_, _) => { copied++; return Task.CompletedTask; }, text =>
+                {
+                    Assert(closed == 0);
+                    if (++opens == 1) throw new InvalidOperationException("synthetic open failure");
+                    result = text;
+                });
+            session.Selection.Begin(new(0, 0), 0); session.Selection.End(new(200, 100));
+            var region = session.Selection.Rectangle;
+            await session.RecognizeText(true);
+            Assert(!session.Busy && session.Selection.Rectangle == region && closed == 0 && session.Status.Contains("翻译窗口未能打开"));
+            await session.RecognizeText(true);
+            Assert(result == "Hello" && opens == 2 && closed == 1 && copied == 0);
         });
         Check("capture cancellation does not open translation", async () =>
         {

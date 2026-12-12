@@ -56,7 +56,20 @@ internal static class TranslationWindowChecks
                 bool normalClosed = false; normal.Closed += (_, _) => normalClosed = true;
                 try
                 {
-                    await Activate(normal);
+                    var bounds = new SnapTool.Core.PixelRect(40, 40, 940, 260);
+                    var capture = new CaptureSession(new DesktopSnapshot(bounds, [bounds], OcrChecks.Sample()),
+                        () => { }, (_, _) => { }, (_, _) => Task.FromResult("synthetic source"),
+                        showTranslation: _ => { normal.Show(); normal.Activate(); });
+                    try
+                    {
+                        capture.Show();
+                        capture.Selection.Begin(new(60, 60), 0); capture.Selection.End(new(250, 170));
+                        await capture.RecognizeText(true);
+                        await Task.Delay(100);
+                        Assert(normal.IsVisible && normal.IsActive && !app.Windows.OfType<OverlayWindow>().Any(),
+                            "Selection handoff lost translation focus or left the overlay open.");
+                    }
+                    finally { capture.Close(); }
                     normal.SourceBox.Focus(); normal.ResultBox.Focus(); normal.TargetBox.Focus();
                     normal.TargetBox.IsDropDownOpen = true; await Task.Delay(50);
                     Assert(!normalClosed && normal.IsVisible, "Internal controls/dropdown closed translation.");
@@ -82,7 +95,7 @@ internal static class TranslationWindowChecks
 
                 int copyAttempts = 0; bool copyingClosed = false;
                 var copying = new TranslationWindow("synthetic copy", (_, _, _) => Task.FromResult("result"),
-                    (text, token) => ImageOutput.CopyTextWithRetry(text, token, _ => { copyAttempts++; throw new ExternalException("synthetic busy clipboard"); }));
+                    (text, token) => ImageOutput.CopyTextWithRetry(() => 1, text, token, _ => { copyAttempts++; throw new ExternalException("synthetic busy clipboard"); }));
                 copying.Closed += (_, _) => copyingClosed = true;
                 try
                 {

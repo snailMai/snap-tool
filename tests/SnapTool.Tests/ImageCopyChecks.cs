@@ -139,6 +139,46 @@ internal static class ImageCopyChecks
                 id => ++reads < 3 ? throw new ExternalException("synthetic busy") : clipboard.Read(id), clipboard.Trace.Add, clipboard.Delay);
             Assert(clipboard.Writes == 1 && reads == 3 && clipboard.Waits.SequenceEqual(new[] { 80, 80 }));
         }));
+        test("verified image copy waits for a known marker to reappear without rewriting", () => OcrChecks.Pump(async () =>
+        {
+            var image = OcrChecks.Sample(true, 64, 96);
+            var clipboard = new Clipboard();
+            int reads = 0;
+            await VerifiedImageCopy.Run(image, default, clipboard.Write, clipboard.Metadata, id => ++reads switch
+            {
+                1 => new(true, false, MarkerPresent: true),
+                2 => default,
+                _ => clipboard.Read(id)
+            }, clipboard.Trace.Add, clipboard.Delay);
+            Assert(clipboard.Writes == 1 && reads == 3 && clipboard.Waits.SequenceEqual(new[] { 80, 80 }));
+        }));
+        test("verified image copy stops on foreign marker, sequence change or exhausted reads", () => OcrChecks.Pump(async () =>
+        {
+            var image = OcrChecks.Sample(true, 64, 96);
+            foreach (string failure in new[] { "initially missing", "foreign", "changed", "persistently missing" })
+            {
+                var clipboard = new Clipboard();
+                int reads = 0;
+                await Throws<InvalidOperationException>(() => VerifiedImageCopy.Run(image, default, clipboard.Write,
+                    clipboard.Metadata, _ =>
+                    {
+                        if (++reads == 1 && failure != "initially missing") return new(true, false, MarkerPresent: true);
+                        if (failure == "changed") clipboard.Sequence++;
+                        return new(false, false, MarkerPresent: failure == "foreign");
+                    }, clipboard.Trace.Add, clipboard.Delay));
+                int expectedReads = failure switch { "initially missing" => 1, "persistently missing" => 4, _ => 2 };
+                Assert(clipboard.Writes == 1 && reads == expectedReads && clipboard.Trace.All(t => t.Stage != "verified"));
+            }
+        }));
+        test("verified image copy does not retry a failed write when the sequence is unavailable", () => OcrChecks.Pump(async () =>
+        {
+            var clipboard = new Clipboard { Sequence = 0 };
+            int attempts = 0;
+            await Throws<ExternalException>(() => VerifiedImageCopy.Run(OcrChecks.Sample(), default,
+                (_, _) => { attempts++; throw new ExternalException(); },
+                clipboard.Metadata, clipboard.Read, clipboard.Trace.Add, clipboard.Delay));
+            Assert(attempts == 1 && clipboard.Waits.Count == 0);
+        }));
         test("verified image copy bounds writer retries and stops after a partial write", () => OcrChecks.Pump(async () =>
         {
             var image = OcrChecks.Sample(true, 64, 96); var clipboard = new Clipboard(); int calls = 0;

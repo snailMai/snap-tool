@@ -7,40 +7,50 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Media.Imaging;
+using Forms = System.Windows.Forms;
 
 namespace SnapTool;
 
 internal static class ImageOutput
 {
     internal static Task CopyGif(string path, CancellationToken token) =>
-        CopyGifWithRetry(path, token, data => Clipboard.SetDataObject(data, true));
+        CopyGifWithRetry(Native.GetClipboardSequenceNumber, path, token, WriteOnce);
 
-    internal static async Task CopyGifWithRetry(string path, CancellationToken token, Action<DataObject> write)
+    internal static async Task CopyGifWithRetry(Func<uint> sequence, string path, CancellationToken token, Action<Forms.DataObject> write)
     {
         token.ThrowIfCancellationRequested();
         if (!File.Exists(path)) throw new FileNotFoundException("录屏临时文件不存在。", path);
-        var data = new DataObject();
+        var data = new Forms.DataObject();
         data.SetFileDropList(new System.Collections.Specialized.StringCollection { Path.GetFullPath(path) });
         using var effect = new MemoryStream(BitConverter.GetBytes(1)); // DROPEFFECT_COPY, never move the cache.
         data.SetData("Preferred DropEffect", effect);
-        for (int attempt = 0; ; attempt++)
-        {
-            token.ThrowIfCancellationRequested();
-            try { write(data); return; }
-            catch (ExternalException) when (attempt < 3) { await Task.Delay(80, token); }
-        }
+        await WriteWithRetry(sequence, () => write(data), token);
     }
 
     internal static Task CopyText(string text, CancellationToken token) =>
-        CopyTextWithRetry(text, token, value => Clipboard.SetText(value, TextDataFormat.UnicodeText));
+        CopyTextWithRetry(Native.GetClipboardSequenceNumber, text, token, value =>
+        {
+            var data = new Forms.DataObject();
+            data.SetText(value, Forms.TextDataFormat.UnicodeText);
+            WriteOnce(data);
+        });
 
-    internal static async Task CopyTextWithRetry(string text, CancellationToken token, Action<string> write)
+    internal static Task CopyTextWithRetry(Func<uint> sequence, string text, CancellationToken token, Action<string> write) =>
+        string.IsNullOrWhiteSpace(text) ? Task.CompletedTask : WriteWithRetry(sequence, () => write(text), token);
+
+    // Do not let the framework retry underneath our clipboard sequence checks.
+    private static void WriteOnce(object data) => Forms.Clipboard.SetDataObject(data, true, 0, 0);
+
+    private static async Task WriteWithRetry(Func<uint> sequence, Action write, CancellationToken token)
     {
-        if (string.IsNullOrWhiteSpace(text)) return;
+        token.ThrowIfCancellationRequested();
+        uint original = sequence();
         for (int attempt = 0; ; attempt++)
         {
             token.ThrowIfCancellationRequested();
-            try { write(text); return; }
+            if (attempt > 0 && (original == 0 || sequence() != original))
+                throw new InvalidOperationException("剪贴板已变化或无法确认，请重新复制。");
+            try { write(); return; }
             catch (ExternalException) when (attempt < 3) { await Task.Delay(80, token); }
         }
     }
@@ -48,7 +58,7 @@ internal static class ImageOutput
     internal static async Task Copy(BitmapSource image, CancellationToken token = default)
     {
         var receipt = await VerifiedImageCopy.Run(image, token, (value, id) =>
-            Clipboard.SetDataObject(ImageData(value, id), true), ImageMetadata,
+            WriteOnce(ImageData(value, id)), ImageMetadata,
             id => ReadImage(Clipboard.GetDataObject(), id), ImageCopyDiagnostics.Record);
         _ = VerifiedImageCopy.Observe(receipt, ImageMetadata, ImageCopyDiagnostics.Record);
     }

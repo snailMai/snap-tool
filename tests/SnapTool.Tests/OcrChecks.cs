@@ -110,20 +110,29 @@ internal static class OcrChecks
         Check("clipboard transient lock retries exact text", async () =>
         {
             int attempts = 0; string result = "";
-            await ImageOutput.CopyTextWithRetry("中文\nHello!", default, text =>
+            await ImageOutput.CopyTextWithRetry(() => 1, "中文\nHello!", default, text =>
             { if (++attempts < 3) throw new ExternalException(); result = text; });
             Assert(attempts == 3 && result == "中文\nHello!");
         });
         Check("clipboard persistent lock stops after four attempts", async () =>
         {
             int attempts = 0;
-            await Throws<ExternalException>(() => ImageOutput.CopyTextWithRetry("text", default, _ => { attempts++; throw new ExternalException(); }));
+            await Throws<ExternalException>(() => ImageOutput.CopyTextWithRetry(() => 1, "text", default, _ => { attempts++; throw new ExternalException(); }));
             Assert(attempts == 4);
+        });
+        Check("text clipboard retry preserves a replacement made during the delay", async () =>
+        {
+            uint sequence = 10; int attempts = 0;
+            var pending = ImageOutput.CopyTextWithRetry(() => sequence, "OCR text", default, _ =>
+            { attempts++; throw new ExternalException("busy"); });
+            sequence++;
+            await Throws<InvalidOperationException>(() => pending);
+            Assert(attempts == 1);
         });
         Check("cancel during clipboard retry prevents later write", async () =>
         {
             int attempts = 0; using var cancel = new CancellationTokenSource();
-            await Throws<OperationCanceledException>(() => ImageOutput.CopyTextWithRetry("text", cancel.Token, _ =>
+            await Throws<OperationCanceledException>(() => ImageOutput.CopyTextWithRetry(() => 1, "text", cancel.Token, _ =>
             { attempts++; cancel.Cancel(); throw new ExternalException(); }));
             Assert(attempts == 1);
         });
@@ -131,12 +140,12 @@ internal static class OcrChecks
         {
             int attempts = 0, notified = 0; CaptureSession? s = null;
             s = Session((_, _) => Task.FromResult("text"), (text, token) =>
-                ImageOutput.CopyTextWithRetry(text, token, _ => { attempts++; s!.Close(); throw new ExternalException(); }),
+                ImageOutput.CopyTextWithRetry(() => 1, text, token, _ => { attempts++; s!.Close(); throw new ExternalException(); }),
                 notify: (_, _) => notified++);
             await s.RecognizeText(); Assert(attempts == 1 && notified == 0);
         });
         Check("blank clipboard output never calls writer", async () =>
-        { await ImageOutput.CopyTextWithRetry(" \r\n", default, _ => throw new Exception("unexpected write")); });
+        { await ImageOutput.CopyTextWithRetry(() => 1, " \r\n", default, _ => throw new Exception("unexpected write")); });
         Check("missing OCR model gives recoverable error", async () =>
         {
             using var missing = new OcrService(Path.Combine(AppContext.BaseDirectory, "missing-models"));

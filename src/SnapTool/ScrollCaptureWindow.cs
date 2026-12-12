@@ -20,6 +20,7 @@ internal sealed class ScrollCaptureWindow : Window
     private readonly Func<bool> canCapture;
     private readonly Func<ShortcutProfile> getShortcuts;
     private readonly Func<BitmapSource, string, CancellationToken, Task> completed;
+    private readonly Func<int, CancellationToken, Task> waitForStableFrame;
     private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromMilliseconds(320) };
     private readonly CancellationTokenSource lifetime = new();
     private readonly TextBlock status = new() { Foreground = Brushes.DimGray, TextWrapping = TextWrapping.Wrap, FontSize = 12, Margin = new Thickness(0, 6, 0, 0) };
@@ -41,12 +42,14 @@ internal sealed class ScrollCaptureWindow : Window
         regionWindow == null ? IntPtr.Zero : new WindowInteropHelper(regionWindow).Handle, new WindowInteropHelper(preview).Handle];
 
     internal ScrollCaptureWindow(PixelRect region, BitmapSource first, Func<BitmapSource, string, CancellationToken, Task> completed,
-        Func<BitmapSource>? capture = null, Func<bool>? canCapture = null, Func<ShortcutProfile>? getShortcuts = null)
+        Func<BitmapSource>? capture = null, Func<bool>? canCapture = null, Func<ShortcutProfile>? getShortcuts = null,
+        Func<int, CancellationToken, Task>? waitForStableFrame = null)
     {
         this.region = region; this.completed = completed;
         this.capture = capture ?? (() => DesktopSnapshot.CaptureRegion(region));
         this.canCapture = canCapture ?? (() => true);
         this.getShortcuts = getShortcuts ?? (() => ShortcutProfile.Default);
+        this.waitForStableFrame = waitForStableFrame ?? Task.Delay;
         candidate = ScrollImages.Frame(first); stitcher = new(candidate);
         preview.Surface.Update(ScrollImages.Preview(stitcher), stitcher.Height, region.Height);
         Title = "Snap Tool · 长截图"; Width = 480; Height = 112;
@@ -160,7 +163,15 @@ internal sealed class ScrollCaptureWindow : Window
             if (pendingImage == null)
             {
                 // A final stable pair includes the last wheel movement before the first click.
-                await SampleOnce(); await Task.Delay(350, token); await SampleOnce();
+                if (!limitReached)
+                {
+                    await SampleOnce();
+                    if (!limitReached)
+                    {
+                        await waitForStableFrame(350, token);
+                        await SampleOnce();
+                    }
+                }
                 if (closed || stitcher == null) return;
                 var current = stitcher;
                 var image = await Task.Run(() => ScrollImages.Compose(current, token), token);

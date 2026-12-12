@@ -16,7 +16,7 @@ OCR 需要 Windows x64 的 Visual C++ 运行库。若提示 OCR 引擎依赖加�
 
 后续版本更新继续使用固定的 `dist/SnapTool/` 目录，退出程序后再更新其中的运行文件。应用身份固定为 `SnailMai.SnapTool`，不随版本号改变。启动和截图／OCR／长截图／录屏等操作完成不发送系统通知或播放通知声音；需要时悬停托盘图标查看最近状态，操作失败仍保留应用内提示。
 
-本文描述当前源码的功能。公开下载包为 1.5.5，标注为 1.5.6、1.5.7 的行为适用于相应版本及以上。
+本文描述当前源码的功能。公开下载包为 1.5.5，标注版本的行为适用于相应版本及以上。
 
 以下操作按默认快捷键说明。可从 **系统托盘 Snap Tool 图标右键 → 配置…** 修改快捷键；修改后以托盘菜单、功能提示及当前配置为准。
 
@@ -34,6 +34,8 @@ OCR 需要 Windows x64 的 Visual C++ 运行库。若提示 OCR 引擎依赖加�
 源码／本地构建 1.5.3 起，普通截图、长截图和贴图复制后会校验本次图片是否可读、尺寸是否正确，再报告成功；校验失败时保留内容供重试，普通截图在选区内显示错误。遇到其他操作更新剪贴板时不会自动覆盖。复制耗时与后续约 100／500／2000 毫秒的剪贴板序号／位图格式检查写入 `%LOCALAPPDATA%\SnapTool\logs\image-copy.jsonl`，仅记录元数据，不保存截图或文字；日志自动轮转，保留当前及上一份各约 1 MiB。此校验不保证 Win+V 历史收录，也不能阻止复制完成后被其他应用替换。
 
 本地构建 1.5.4 起，复制失败会显示红色错误提示并恢复重试按钮。诊断额外记录检查时剪贴板所属／占用进程 ID 与名称、回读对象类型、标识是否存在／匹配及读回尺寸，不额外记录读回的标识值、图片、文字或进程路径。`sequence-changed-after-copy` 只表示序号变化，进程归属也仅代表检查时状态，不能单独认定谁修改了剪贴板。成功状态继续仅放在托盘悬浮文字中，不弹系统通知或播放声音。
+
+从 1.5.9 起，图片写入遇到占用时由 Snap Tool 检查剪贴板序号后决定是否重试。写入后若已读到本次标识、后来暂时读不到标识且序号仍相同，会在剩余校验次数内再次读取。确认成功仍需读到本次标识和可读的正确尺寸图像。
 
 Shift+C 仅在截图窗口内生效。OCR 在本机执行，不上传截图、不保存识别历史。识别过程中显示状态并禁用重复操作；无文字或失败时保留选区和原剪贴板，取消后不会输出迟到结果。结果保留识别出的换行，但不保证还原表格、多栏排版或代码缩进；小字、模糊文字可能识别不准。
 
@@ -105,12 +107,12 @@ OCR 关闭 CPU 内存池以减少识别后保留的推理缓冲，保留内存�
 
 采集中不要移动或缩放原窗口。原窗口被遮挡、最小化或位置改变时暂停追加，恢复原状态后可继续；显示器布局变化会取消采集。现有贴图在采集中保持隐藏，结束后恢复。初始画面来自框选时截图，后续只采集选中区域；固定栏不自动去除。视频、持续动画、重复条纹及大段纯色内容可能无法可靠拼接。
 
-长截图最高 30000 px、最多 3200 万像素，达到任一上限后保留已有结果并提示完成；仅支持纵向向下滚动。采集面板需要 Windows 10 2004 或更新版本，以从截图中排除自身，依据见 [微软 SetWindowDisplayAffinity 文档](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setwindowdisplayaffinity) 。
+长截图最高 30000 px、最多 3200 万像素，达到任一上限后保留已有结果并提示完成。1.5.9 起，达到上限后点击完成会直接合成已有结果。仅支持纵向向下滚动。采集面板需要 Windows 10 2004 或更新版本，以从截图中排除自身，依据见 [微软 SetWindowDisplayAffinity 文档](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setwindowdisplayaffinity) 。
 
 ## 区域录屏
 
 1. 按 **Ctrl+F2**，在同一显示器内框选至少 16 × 16 px 的区域，点击 **录屏**。已有截图标注时先撤销；录屏不叠加标注。
-2. 直接倒计时 3 秒后开始，不弹出保存对话框。录制范围固定，不跟随窗口移动。
+2. 倒计时 3 秒后开始采集。自 1.5.8 起，显示“正在获取首帧”时可按 Esc 取消；首帧就绪后，“完成”和完成快捷键才可结束并复制。录制范围固定。
 3. 红色边框显示范围，操作条显示时长和输出尺寸。录制包含鼠标指针，不录系统声音或麦克风；边框和操作条从录制中排除。系统可能另外显示采集提示边框。
 4. 点击 **完成**，或在录屏窗口获得键盘焦点时按 **Ctrl+C**，结束录制并复制 GIF，成功后关闭录屏界面。复制失败保留动图，可点击 **完成** 或在录屏窗口按 **Ctrl+C** 重试；重复完成不会重复复制。倒计时期间按 **Ctrl+C** 则取消本次录制。
 5. 点击 **取消** 丢弃本次录制；操作条获得焦点时也可按 Esc。原应用获得焦点时，Esc 仍交由原应用处理。编码结束或等待剪贴板时也可以取消，取消后不会继续复制。
@@ -216,6 +218,8 @@ OCR 关闭 CPU 内存池以减少识别后保留的推理缓冲，保留内存�
 
 取消截图不会写入图片或改变剪贴板。取消保存对话框返回选区；输出失败保留选区以便重试。复制完成后图片保留在 Windows 剪贴板，保存仅写入选择的文件位置。
 
+从 1.5.8 起，复制 OCR 文字、翻译原文／译文或 GIF 遇到剪贴板占用时，若等待重试期间另有复制操作，工具会停止自动写入。可在原窗口重新触发复制。选区翻译窗口打开失败时会保留截图选区，可直接重试。
+
 ## 开发与构建
 
 需要 Windows 10 2004（19041）或更新版本的 x64 系统与 `global.json` 指定的 .NET 10 SDK。OCR 使用 RapidOcrNet 4.2.0、ONNX Runtime CPU、SkiaSharp 和 PP-OCRv5 中文模型；依赖版本记录于项目的 `packages.lock.json`。录屏通过 Windows SDK 的 Windows Graphics Capture 和 BitmapEncoder 调用系统采集与 GIF 编码能力，WinRT SDK 投影随便携包分发；许可文件随应用放入 `licenses/`，模型来源和校验清单见 [models/README.md](models/README.md) 。
@@ -239,8 +243,8 @@ powershell -ExecutionPolicy Bypass -File scripts/build.ps1 -Publish
 准备便携 ZIP 时，将本次构建输出到独立目录，再执行以下命令。脚本解压候选包并运行中英文 OCR，通过后输出 ZIP 和包含文件名的同名 `.sha256` 校验文件。任一目标已存在时会停止。
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts/build.ps1 -Publish -PublishDirectory dist/SnapTool-1.5.7
-powershell -ExecutionPolicy Bypass -File scripts/new-release-archive.ps1 -PublishDirectory dist/SnapTool-1.5.7 -Archive dist/SnapTool-v1.5.7-win-x64.zip
+powershell -ExecutionPolicy Bypass -File scripts/build.ps1 -Publish -PublishDirectory dist/SnapTool-1.5.9
+powershell -ExecutionPolicy Bypass -File scripts/new-release-archive.ps1 -PublishDirectory dist/SnapTool-1.5.9 -Archive dist/SnapTool-v1.5.9-win-x64.zip
 ```
 
 在可交互的 Windows 桌面上，可追加 `-DesktopChecks` 执行原生贴图、自动选窗、长截图、录屏、翻译、文字编辑和快捷键配置检查，也可与 `-Publish` 一起使用。检查会短暂显示并关闭合成测试窗口；长截图与录屏只采集本项目窗口，文字使用合成内容。快捷键检查临时注册未占用的测试键并释放，验证冲突保留旧键、切换释放旧键及录屏自定义取消，不改写真实配置、不注入键盘输入。不读取真实凭据、不调用真实接口或操作真实剪贴板。普通回归和桌面检查分别报告结果，任一失败都会停止后续打包并返回非零退出码。默认构建跳过桌面检查，适用于无人值守环境。

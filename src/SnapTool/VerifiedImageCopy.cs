@@ -52,7 +52,7 @@ internal static class VerifiedImageCopy
                     var failed = metadata();
                     Report(trace, receipt, "write-error", failed, error: ex.HResult);
                     // A partial write or another copy must not be overwritten by an automatic retry.
-                    if (attempt == 4 || failed.Sequence != receipt.Before) throw;
+                    if (attempt == 4 || receipt.Before == 0 || failed.Sequence != receipt.Before) throw;
                     await delay(80, token);
                 }
             }
@@ -63,6 +63,7 @@ internal static class VerifiedImageCopy
             if (written.Sequence == 0 || written.Sequence == receipt.Before)
                 throw new InvalidOperationException("未能确认剪贴板已更新，截图已保留，请重新复制。");
 
+            bool confirmedMarker = false;
             for (int attempt = 0; ; attempt++)
             {
                 token.ThrowIfCancellationRequested();
@@ -74,9 +75,12 @@ internal static class VerifiedImageCopy
                     var result = read(receipt.Id);
                     var after = metadata();
                     Report(trace, receipt, "readback", after, result.Readable, readback: result);
-                    if (after.Sequence != receipt.Written || !result.Owned)
+                    if (after.Sequence != receipt.Written ||
+                        (!result.Owned && (!confirmedMarker || result.MarkerPresent || attempt == 3)))
                         throw new InvalidOperationException("未能确认剪贴板中是本次图片，截图已保留，请重新复制。");
-                    if (result.Readable && result.Width == image.PixelWidth && result.Height == image.PixelHeight &&
+                    // A previously matched marker may be temporarily unavailable. Retry reading only.
+                    confirmedMarker |= result.Owned;
+                    if (result.Owned && result.Readable && result.Width == image.PixelWidth && result.Height == image.PixelHeight &&
                         after.Formats != ClipboardImageFormats.None)
                     {
                         token.ThrowIfCancellationRequested();

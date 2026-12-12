@@ -360,7 +360,14 @@ internal sealed class CaptureSession(DesktopSnapshot snapshot, Action finished, 
             if (translate)
             {
                 if (showTranslation == null) throw new InvalidOperationException("翻译入口不可用。");
-                Close(); showTranslation(text); return;
+                try { showTranslation(text); }
+                catch (Exception ex)
+                {
+                    Status = "翻译窗口未能打开，选区已保留，请重试。" + ex.Message;
+                    foreach (var window in windows) window.ShowToolbar();
+                    return;
+                }
+                Close(); return;
             }
             await (copyText ?? ImageOutput.CopyText)(text, cancellation.Token);
             if (!closed)

@@ -110,18 +110,26 @@ internal static class RecordingChecks
         {
             string path = Path.Combine(DirectoryPath, Guid.NewGuid().ToString("N") + ".gif");
             File.WriteAllBytes(path, System.Text.Encoding.ASCII.GetBytes("GIF89a")); int attempts = 0;
-            await ImageOutput.CopyGifWithRetry(path, CancellationToken.None, data =>
+            await ImageOutput.CopyGifWithRetry(() => 1, path, CancellationToken.None, data =>
             {
                 if (++attempts < 3) throw new System.Runtime.InteropServices.ExternalException("busy");
                 Assert(data.GetFileDropList().Cast<string>().SequenceEqual(new[] { path }));
                 Assert(!data.ContainsImage());
-                Assert(data.GetData("Preferred DropEffect") is MemoryStream effect && effect.ToArray().SequenceEqual(BitConverter.GetBytes(1)));
+                Assert(data.TryGetData<MemoryStream>("Preferred DropEffect", out var effect) && effect.ToArray().SequenceEqual(BitConverter.GetBytes(1)));
             });
             Assert(attempts == 3);
+            uint sequence = 14;
+            attempts = 0;
+            var displaced = ImageOutput.CopyGifWithRetry(() => sequence, path, default, _ =>
+            { attempts++; throw new System.Runtime.InteropServices.ExternalException("busy"); });
+            sequence++;
+            try { await displaced; throw new Exception("GIF retried after clipboard replacement"); }
+            catch (InvalidOperationException ex) when (ex.Message.Contains("剪贴板")) { }
+            Assert(attempts == 1 && File.Exists(path));
             using var cancellation = new CancellationTokenSource(); attempts = 0;
             try
             {
-                await ImageOutput.CopyGifWithRetry(path, cancellation.Token, _ =>
+                await ImageOutput.CopyGifWithRetry(() => 1, path, cancellation.Token, _ =>
                 { attempts++; cancellation.Cancel(); throw new System.Runtime.InteropServices.ExternalException("busy"); });
                 throw new Exception("Cancellation was ignored");
             }
@@ -172,7 +180,7 @@ internal static class RecordingChecks
                         path = file;
                         if (++copies == 1) throw new IOException("synthetic clipboard failure");
                         await Task.Delay(100, token);
-                        await ImageOutput.CopyGifWithRetry(file, token, data => Assert(data.GetFileDropList()[0] == file));
+                        await ImageOutput.CopyGifWithRetry(() => 1, file, token, data => Assert(data.GetFileDropList()[0] == file));
                     }, DirectoryPath, getShortcuts: () => shortcutProfile);
                 try
                 {
@@ -234,12 +242,50 @@ internal static class RecordingChecks
                 await ShortcutChecks.Press(canceled, Key.Escape, ModifierKeys.None); await finishing;
                 Assert(acceptedCopies == 0 && discardedPath != null && !File.Exists(discardedPath) && !canceled.IsVisible);
                 Assert(!app.Windows.OfType<RecordingBorder>().Any());
+                await CheckDelayedFirstFrame();
                 await RecordingCleanupChecks.CheckWindows();
                 Console.WriteLine("PASS native recording controls: finish/copy, retry, repeated finish, countdown cancel, cancel pending copy, border cleanup.");
             }
             finally { fixture.Close(); }
         });
         app.Shutdown();
+    }
+
+    private static async Task CheckDelayedFirstFrame()
+    {
+        foreach (bool cancel in new[] { false, true })
+        {
+            var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            int copies = 0;
+            var window = new RecordingWindow(new(120, 120, 440, 300), (_, _) => { }, async token =>
+            {
+                entered.TrySetResult();
+                await ready.Task.WaitAsync(token);
+                return Solid();
+            }, (path, _) => { Assert(File.Exists(path)); copies++; return Task.CompletedTask; }, DirectoryPath);
+            try
+            {
+                window.Start();
+                await entered.Task.WaitAsync(TimeSpan.FromSeconds(8));
+                var done = RefreshChecks.Descendants<System.Windows.Controls.Button>(window).Single(b => Equals(b.Content, "完成"));
+                Assert(!done.IsEnabled && window.Frames == 0);
+                await ShortcutChecks.Press(window, Key.C, ModifierKeys.Control).WaitAsync(TimeSpan.FromSeconds(1));
+                Assert(window.IsVisible && copies == 0);
+                if (cancel) await ShortcutChecks.Press(window, Key.Escape, ModifierKeys.None);
+                else
+                {
+                    ready.SetResult();
+                    var clock = System.Diagnostics.Stopwatch.StartNew();
+                    while (!done.IsEnabled && clock.Elapsed < TimeSpan.FromSeconds(5)) await Task.Delay(10);
+                    Assert(done.IsEnabled && window.Frames > 0);
+                    await ShortcutChecks.Press(window, Key.C, ModifierKeys.Control);
+                }
+                Assert(!window.IsVisible && copies == (cancel ? 0 : 1));
+            }
+            finally { ready.TrySetResult(); if (window.IsVisible) await window.Cancel(); }
+        }
+        Console.WriteLine("PASS delayed first GIF frame: early finish, cancellation, ready finish.");
     }
 
     internal static void RenderPreview()

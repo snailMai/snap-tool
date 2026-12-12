@@ -8,7 +8,7 @@ using SnapTool.Core;
 
 namespace SnapTool;
 
-internal sealed class RecordingJob(RecordingSize size, string? temporaryDirectory = null)
+internal sealed class RecordingJob(RecordingSize size, string? temporaryDirectory = null, Action? firstFrameReady = null)
 {
     private readonly Stopwatch clock = new();
     private volatile bool stop;
@@ -42,7 +42,8 @@ internal sealed class RecordingJob(RecordingSize size, string? temporaryDirector
                 if (frames == 0) clock.Start();
                 long time = frames == 0 ? 0 : Math.Max(previousTime + 1, clock.Elapsed.Ticks);
                 nextDue = Math.Max(nextDue + TimeSpan.TicksPerSecond / 30, time);
-                previousTime = time; Interlocked.Increment(ref frames);
+                previousTime = time;
+                if (Interlocked.Increment(ref frames) == 1) firstFrameReady?.Invoke();
                 return new RecordingFrame(image, TimeSpan.FromTicks(time));
             }, token).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();

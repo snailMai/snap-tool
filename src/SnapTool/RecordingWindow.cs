@@ -41,7 +41,7 @@ internal sealed class RecordingWindow : Window
         this.getShortcuts = getShortcuts ?? (() => ShortcutProfile.Default);
         this.readFrame = readFrame;
         screen = Native.Monitors().Single(m => region.Intersect(m) == region);
-        size = RecordingSize.Fit(region); job = new(size, temporaryDirectory); border = new(region);
+        size = RecordingSize.Fit(region); border = new(region);
         status.Text = $"准备录屏 · {size.Width} × {size.Height} · GIF 动图";
         Title = "Snap Tool · 录屏"; Width = 440; Height = 100;
         WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize; Topmost = true; ShowActivated = false; ShowInTaskbar = false;
@@ -49,12 +49,16 @@ internal sealed class RecordingWindow : Window
         var panel = new StackPanel { Margin = new Thickness(8) }; panel.Children.Add(status);
         var actions = new StackPanel { Orientation = Orientation.Horizontal };
         stopButton = new Button { Content = "完成", Padding = new Thickness(12, 5, 12, 5), Margin = new Thickness(6, 0, 6, 0) };
+        job = new(size, temporaryDirectory, () => Dispatcher.InvokeAsync(() =>
+        {
+            if (recording && !stopping && !cancelRequested) stopButton.IsEnabled = true;
+        }));
         cancelButton = new Button { Content = "取消", Padding = new Thickness(12, 5, 12, 5) };
         stopButton.Click += async (_, _) => await Stop(); cancelButton.Click += async (_, _) => await Cancel();
         actions.Children.Add(stopButton); actions.Children.Add(cancelButton); panel.Children.Add(actions); Content = panel;
         RefreshShortcuts();
         PreviewKeyDown += async (_, e) => await HandleKey(e, Keyboard.Modifiers);
-        timer.Tick += (_, _) => { if (recording && !stopping) status.Text = $"● 录制中 {job.Elapsed:mm\\:ss} · {size.Width} × {size.Height} · GIF 动图"; };
+        timer.Tick += (_, _) => { if (recording && stopButton.IsEnabled && !stopping) status.Text = $"● 录制中 {job.Elapsed:mm\\:ss} · {size.Width} × {size.Height} · GIF 动图"; };
         Closing += OnClosing;
         SourceInitialized += (_, _) => HwndSource.FromHwnd(new WindowInteropHelper(this).Handle)?.AddHook(OnWindowMessage);
         Closed += (_, _) => { timer.Stop(); border.Close(); cancellation.Dispose(); };
@@ -86,7 +90,7 @@ internal sealed class RecordingWindow : Window
             stopButton.IsEnabled = false;
             for (int count = 3; count > 0; count--) { status.Text = $"{count} 秒后开始 · {size.Width} × {size.Height} · GIF 动图"; await Task.Delay(1000, cancellation.Token); }
             cancellation.Token.ThrowIfCancellationRequested();
-            recording = true; stopButton.IsEnabled = true; timer.Start();
+            recording = true; status.Text = "正在获取首帧…"; timer.Start();
             await Task.Run(async () =>
             {
                 if (readFrame != null) { await job.Run(readFrame, cancellation.Token).ConfigureAwait(false); return; }
@@ -140,6 +144,7 @@ internal sealed class RecordingWindow : Window
             operation = CopyPending(); await operation; return;
         }
         if (!recording) { await Cancel(); return; }
+        if (!stopButton.IsEnabled) return;
         stopping = true; stopButton.IsEnabled = false; status.Text = "正在结束录屏并复制…"; job.Stop();
         await operation;
     }
