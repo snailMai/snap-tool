@@ -39,7 +39,7 @@ internal static class ImageOutput
         string.IsNullOrWhiteSpace(text) ? Task.CompletedTask : WriteWithRetry(sequence, () => write(text), token);
 
     // Do not let the framework retry underneath our clipboard sequence checks.
-    private static void WriteOnce(object data) => Forms.Clipboard.SetDataObject(data, true, 0, 0);
+    private static void WriteOnce(Forms.DataObject data) => Forms.Clipboard.SetDataObject(data, true, 0, 0);
 
     private static async Task WriteWithRetry(Func<uint> sequence, Action write, CancellationToken token)
     {
@@ -58,7 +58,7 @@ internal static class ImageOutput
     internal static async Task Copy(BitmapSource image, CancellationToken token = default)
     {
         var receipt = await VerifiedImageCopy.Run(image, token, (value, id) =>
-            WriteOnce(ImageData(value, id)), ImageMetadata,
+            Clipboard.SetDataObject(ImageData(value, id), true), ImageMetadata,
             id => ReadImage(Clipboard.GetDataObject(), id), ImageCopyDiagnostics.Record);
         _ = VerifiedImageCopy.Observe(receipt, ImageMetadata, ImageCopyDiagnostics.Record);
     }

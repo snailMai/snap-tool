@@ -6,7 +6,7 @@ Windows x64 桌面区域截图工具。使用 C#、WPF 与 Windows 原生 API，
 
 ## 使用
 
-从 [v1.5.5 Release](https://github.com/snailMai/snap-tool/releases/tag/v1.5.5) 下载 `SnapTool-v1.5.5-win-x64.zip`，完整解压后运行 `SnapTool/SnapTool.exe`，程序驻留系统托盘。便携包包含 .NET 运行库、离线 OCR 模型和许可证，无需另装 .NET；同页提供 `.sha256` 校验文件。
+从 [最新正式 Release](https://github.com/snailMai/snap-tool/releases/latest) 下载 Windows x64 便携 ZIP，完整解压后运行 `SnapTool/SnapTool.exe`，程序驻留系统托盘。便携包包含 .NET 运行库、离线 OCR 模型和许可证，无需另装 .NET；同页提供 `.sha256` 校验文件。
 
 源码构建方式见下方“开发与构建”，本地构建的固定运行入口为 `dist/SnapTool/SnapTool.exe`。
 
@@ -35,7 +35,7 @@ OCR 需要 Windows x64 的 Visual C++ 运行库。若提示 OCR 引擎依赖加�
 
 本地构建 1.5.4 起，复制失败会显示红色错误提示并恢复重试按钮。诊断额外记录检查时剪贴板所属／占用进程 ID 与名称、回读对象类型、标识是否存在／匹配及读回尺寸，不额外记录读回的标识值、图片、文字或进程路径。`sequence-changed-after-copy` 只表示序号变化，进程归属也仅代表检查时状态，不能单独认定谁修改了剪贴板。成功状态继续仅放在托盘悬浮文字中，不弹系统通知或播放声音。
 
-从 1.5.9 起，图片写入遇到占用时由 Snap Tool 检查剪贴板序号后决定是否重试。写入后若已读到本次标识、后来暂时读不到标识且序号仍相同，会在剩余校验次数内再次读取。确认成功仍需读到本次标识和可读的正确尺寸图像。
+从 1.5.10 起，恢复由 WPF 直接写入图片。应用层重试前会检查剪贴板序号。写入后若已读到本次标识、后来暂时读不到标识且序号仍相同，会在剩余校验次数内再次读取。确认成功仍需读到本次标识和可读的正确尺寸图像。
 
 Shift+C 仅在截图窗口内生效。OCR 在本机执行，不上传截图、不保存识别历史。识别过程中显示状态并禁用重复操作；无文字或失败时保留选区和原剪贴板，取消后不会输出迟到结果。结果保留识别出的换行，但不保证还原表格、多栏排版或代码缩进；小字、模糊文字可能识别不准。
 
@@ -243,8 +243,8 @@ powershell -ExecutionPolicy Bypass -File scripts/build.ps1 -Publish
 准备便携 ZIP 时，将本次构建输出到独立目录，再执行以下命令。脚本解压候选包并运行中英文 OCR，通过后输出 ZIP 和包含文件名的同名 `.sha256` 校验文件。任一目标已存在时会停止。
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts/build.ps1 -Publish -PublishDirectory dist/SnapTool-1.5.9
-powershell -ExecutionPolicy Bypass -File scripts/new-release-archive.ps1 -PublishDirectory dist/SnapTool-1.5.9 -Archive dist/SnapTool-v1.5.9-win-x64.zip
+powershell -ExecutionPolicy Bypass -File scripts/build.ps1 -Publish -PublishDirectory dist/SnapTool-1.5.10
+powershell -ExecutionPolicy Bypass -File scripts/new-release-archive.ps1 -PublishDirectory dist/SnapTool-1.5.10 -Archive dist/SnapTool-v1.5.10-win-x64.zip
 ```
 
 在可交互的 Windows 桌面上，可追加 `-DesktopChecks` 执行原生贴图、自动选窗、长截图、录屏、翻译、文字编辑和快捷键配置检查，也可与 `-Publish` 一起使用。检查会短暂显示并关闭合成测试窗口；长截图与录屏只采集本项目窗口，文字使用合成内容。快捷键检查临时注册未占用的测试键并释放，验证冲突保留旧键、切换释放旧键及录屏自定义取消，不改写真实配置、不注入键盘输入。不读取真实凭据、不调用真实接口或操作真实剪贴板。普通回归和桌面检查分别报告结果，任一失败都会停止后续打包并返回非零退出码。默认构建跳过桌面检查，适用于无人值守环境。
